@@ -208,6 +208,24 @@ def _preflight_proxy(proxy_root_url: str) -> str | None:
     return None
 
 
+def serve_tiktok() -> None:
+    """Start the TikTok Live Tracker server (registered as `fcc-tiktok`)."""
+    import os
+
+    from tiktok_live.app import create_app as create_tiktok_app
+
+    host = os.getenv("TIKTOK_HOST", "0.0.0.0")
+    port = int(os.getenv("TIKTOK_PORT", "8765"))
+    app = create_tiktok_app()
+    config = uvicorn.Config(app, host=host, port=port, log_level="info")
+    server = uvicorn.Server(config)
+    print(f"TikTok Live Tracker running at http://{host}:{port}")
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        pass
+
+
 def launch_claude(argv: Sequence[str] | None = None) -> None:
     """Launch Claude Code with Free Claude Code proxy environment variables."""
 

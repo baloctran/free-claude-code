@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Live Tracker — Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <style>
+    body { background: #0a0a0a; color: #e0e0e0; min-height: 100vh; }
+    .navbar { background: #111 !important; border-bottom: 1px solid #2a2a2a; }
+    .brand { font-weight: 800; background: linear-gradient(135deg, #fe2c55, #ff0050); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .card { background: #161616; border: 1px solid #2a2a2a; border-radius: 12px; }
+    .card-header { background: #1a1a1a; border-bottom: 1px solid #2a2a2a; }
+    .btn-tiktok { background: linear-gradient(135deg, #fe2c55, #ff0050); border: none; font-weight: 600; color: #fff; }
+    .btn-tiktok:hover { background: linear-gradient(135deg, #e0264a, #e00047); color: #fff; }
+    .badge-active { background: #0d4a1e; color: #4ade80; border: 1px solid #16a34a; }
+    .badge-ended { background: #1a1a1a; color: #666; border: 1px solid #333; }
+    .badge-error { background: #4a0d0d; color: #f87171; border: 1px solid #b91c1c; }
+    .stat-card { background: #1a1a1a; border-radius: 10px; padding: 16px; text-align: center; border: 1px solid #2a2a2a; }
+    .stat-value { font-size: 1.8rem; font-weight: 800; color: #fe2c55; }
+    .stat-label { color: #777; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; }
+    .session-row:hover { background: #1e1e1e; cursor: pointer; }
+    .form-control, .input-group-text { background: #1e1e1e !important; border: 1px solid #333 !important; color: #fff !important; }
+    .form-control:focus { border-color: #fe2c55 !important; box-shadow: 0 0 0 0.2rem rgba(254,44,85,.2) !important; }
+    .modal-content { background: #161616; border: 1px solid #2a2a2a; }
+    .modal-header { border-bottom: 1px solid #2a2a2a; }
+    .modal-footer { border-top: 1px solid #2a2a2a; }
+    input::placeholder { color: #555 !important; }
+    .avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #fe2c55, #ff0050); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1rem; }
+    hr { border-color: #2a2a2a; }
+  </style>
+</head>
+<body>
+  <!-- Navbar -->
+  <nav class="navbar navbar-dark sticky-top px-3">
+    <a class="navbar-brand brand"><i class="bi bi-camera-video-fill me-2"></i>TikTok Live Tracker</a>
+    <div class="d-flex align-items-center gap-3">
+      <div class="d-flex align-items-center gap-2">
+        <div class="avatar" id="avatarInitial">?</div>
+        <span id="navUsername" class="text-light fw-semibold"></span>
+      </div>
+      <button class="btn btn-sm btn-outline-secondary" onclick="logout()">
+        <i class="bi bi-box-arrow-right"></i>
+      </button>
+    </div>
+  </nav>
+
+  <div class="container py-4">
+    <!-- Stats row -->
+    <div class="row g-3 mb-4" id="statsRow">
+      <div class="col-6 col-md-3">
+        <div class="stat-card">
+          <div class="stat-value" id="totalSessions">—</div>
+          <div class="stat-label">Tổng phiên live</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="stat-card">
+          <div class="stat-value text-warning" id="activeSessions">—</div>
+          <div class="stat-label">Đang live</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="stat-card">
+          <div class="stat-value text-info" id="totalHours">—</div>
+          <div class="stat-label">Giờ live</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="stat-card">
+          <div class="stat-value text-success" id="totalDiamonds">—</div>
+          <div class="stat-label">Tổng kim cương</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sessions card -->
+    <div class="card">
+      <div class="card-header d-flex align-items-center justify-content-between py-3 px-4">
+        <h5 class="mb-0 fw-bold">Phiên Live</h5>
+        <button class="btn btn-tiktok btn-sm px-3" data-bs-toggle="modal" data-bs-target="#newSessionModal">
+          <i class="bi bi-plus-lg me-1"></i>Bắt đầu theo dõi
+        </button>
+      </div>
+      <div class="card-body p-0">
+        <div id="sessionList">
+          <div class="text-center py-5 text-muted" id="emptyState">
+            <i class="bi bi-camera-video" style="font-size: 2.5rem; opacity: .3;"></i>
+            <p class="mt-3">Chưa có phiên live nào. Nhấn <strong>Bắt đầu theo dõi</strong> để bắt đầu!</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Session Modal -->
+  <div class="modal fade" id="newSessionModal" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Bắt đầu theo dõi Live</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="modalError" class="alert alert-danger d-none mb-3"></div>
+          <label class="form-label text-muted">TikTok Username</label>
+          <div class="input-group">
+            <span class="input-group-text">@</span>
+            <input type="text" class="form-control" id="newTiktokUsername" placeholder="tiktok_username" />
+          </div>
+          <small class="text-muted mt-2 d-block">Nhập username TikTok của idol/phiên live cần theo dõi.</small>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal">Huỷ</button>
+          <button class="btn btn-tiktok px-4" onclick="startSession()" id="startBtn">
+            <span id="startSpinner" class="spinner-border spinner-border-sm d-none me-2"></span>
+            Bắt đầu
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = '/';
+
+    const headers = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, { headers, ...opts });
+      if (res.status === 401) { logout(); return null; }
+      return res;
+    }
+
+    function logout() {
+      localStorage.removeItem('token');
+      window.location.href = '/';
+    }
+
+    function statusBadge(status) {
+      const map = { active: ['badge-active', 'Đang live'], ended: ['badge-ended', 'Đã kết thúc'], error: ['badge-error', 'Lỗi'] };
+      const [cls, label] = map[status] || ['badge-ended', status];
+      return `<span class="badge ${cls} px-2 py-1">${label}</span>`;
+    }
+
+    function fmtDate(iso) {
+      return new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    function fmtDuration(startedAt, endedAt) {
+      const start = new Date(startedAt);
+      const end = endedAt ? new Date(endedAt) : new Date();
+      const mins = Math.floor((end - start) / 60000);
+      if (mins < 60) return `${mins} phút`;
+      return `${Math.floor(mins/60)}h ${mins%60}m`;
+    }
+
+    let sessions = [];
+
+    async function loadDashboard() {
+      // Load user
+      const userRes = await api('/api/auth/me');
+      if (!userRes) return;
+      const user = await userRes.json();
+      document.getElementById('navUsername').textContent = user.username;
+      document.getElementById('avatarInitial').textContent = user.username[0].toUpperCase();
+
+      // Load sessions
+      const sessRes = await api('/api/sessions');
+      if (!sessRes) return;
+      sessions = await sessRes.json();
+      renderSessions();
+      updateStats();
+    }
+
+    function renderSessions() {
+      const list = document.getElementById('sessionList');
+      const empty = document.getElementById('emptyState');
+
+      if (!sessions.length) {
+        empty.classList.remove('d-none');
+        list.innerHTML = '';
+        list.appendChild(empty);
+        return;
+      }
+
+      empty.classList.add('d-none');
+      list.innerHTML = sessions.map(s => `
+        <div class="session-row px-4 py-3 border-bottom border-dark d-flex align-items-center justify-content-between"
+             onclick="window.location.href='/session/${s.id}'">
+          <div class="d-flex align-items-center gap-3">
+            <div class="avatar" style="background: ${s.status === 'active' ? 'linear-gradient(135deg, #fe2c55, #ff0050)' : '#333'};">
+              <i class="bi bi-tiktok" style="font-size: .9rem;"></i>
+            </div>
+            <div>
+              <div class="fw-semibold">@${s.tiktok_username}</div>
+              <div class="text-muted small">${fmtDate(s.started_at)} · ${fmtDuration(s.started_at, s.ended_at)}</div>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-3">
+            <div class="text-muted small d-none d-md-block">
+              <i class="bi bi-eye me-1"></i>${s.max_viewers.toLocaleString()}
+            </div>
+            ${statusBadge(s.status)}
+            ${s.status === 'active' ? `
+              <button class="btn btn-sm btn-outline-danger" onclick="stopSession(event, ${s.id})">
+                <i class="bi bi-stop-fill"></i>
+              </button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function updateStats() {
+      const active = sessions.filter(s => s.status === 'active').length;
+      document.getElementById('totalSessions').textContent = sessions.length;
+      document.getElementById('activeSessions').textContent = active;
+
+      // Calculate total hours from all sessions
+      let totalMins = 0;
+      for (const s of sessions) {
+        const start = new Date(s.started_at);
+        const end = s.ended_at ? new Date(s.ended_at) : (s.status === 'active' ? new Date() : start);
+        totalMins += (end - start) / 60000;
+      }
+      document.getElementById('totalHours').textContent = `${(totalMins / 60).toFixed(1)}h`;
+
+      // Fetch diamonds for each session
+      let totalDiamonds = 0;
+      for (const s of sessions) {
+        try {
+          const res = await api(`/api/sessions/${s.id}/stats`);
+          if (res && res.ok) {
+            const stats = await res.json();
+            totalDiamonds += stats.total_diamonds;
+          }
+        } catch {}
+      }
+      document.getElementById('totalDiamonds').textContent = totalDiamonds.toLocaleString();
+    }
+
+    async function startSession() {
+      const username = document.getElementById('newTiktokUsername').value.trim().replace(/^@/, '');
+      if (!username) return;
+
+      const btn = document.getElementById('startBtn');
+      const spinner = document.getElementById('startSpinner');
+      const errEl = document.getElementById('modalError');
+      btn.disabled = true; spinner.classList.remove('d-none'); errEl.classList.add('d-none');
+
+      try {
+        const res = await api('/api/sessions', {
+          method: 'POST',
+          body: JSON.stringify({ tiktok_username: username }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Không thể bắt đầu phiên');
+
+        bootstrap.Modal.getInstance(document.getElementById('newSessionModal')).hide();
+        document.getElementById('newTiktokUsername').value = '';
+        window.location.href = `/session/${data.id}`;
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('d-none');
+      } finally {
+        btn.disabled = false; spinner.classList.add('d-none');
+      }
+    }
+
+    async function stopSession(e, sessionId) {
+      e.stopPropagation();
+      if (!confirm('Dừng theo dõi phiên live này?')) return;
+      await api(`/api/sessions/${sessionId}`, { method: 'DELETE' });
+      await loadDashboard();
+    }
+
+    loadDashboard();
+    // Auto-refresh every 30s for active sessions
+    setInterval(() => { if (sessions.some(s => s.status === 'active')) loadDashboard(); }, 30000);
+  </script>
+</body>
+</html>

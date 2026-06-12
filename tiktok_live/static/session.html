@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TikTok Live Tracker — Phiên Live</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    body { background: #0a0a0a; color: #e0e0e0; }
+    .navbar { background: #111 !important; border-bottom: 1px solid #2a2a2a; }
+    .brand { font-weight: 800; background: linear-gradient(135deg, #fe2c55, #ff0050); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .card { background: #161616; border: 1px solid #2a2a2a; border-radius: 12px; }
+    .card-header { background: #1a1a1a; border-bottom: 1px solid #2a2a2a; }
+    .stat-chip { background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 10px; padding: 12px 16px; }
+    .stat-value { font-size: 1.6rem; font-weight: 800; }
+    .stat-label { color: #777; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; }
+    .feed-item { border-bottom: 1px solid #1e1e1e; padding: 10px 16px; animation: fadeIn .3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+    .gift-item { background: #1a0a0e; border-left: 3px solid #fe2c55; }
+    .comment-item { background: #0d0d0d; border-left: 3px solid #333; }
+    .like-item { background: #0a0a14; border-left: 3px solid #6366f1; }
+    .badge-active { background: #0d4a1e; color: #4ade80; border: 1px solid #16a34a; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .6; } }
+    .badge-ended { background: #1a1a1a; color: #666; border: 1px solid #333; }
+    .badge-error { background: #4a0d0d; color: #f87171; }
+    .feed-scroll { height: 420px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+    .feed-scroll::-webkit-scrollbar { width: 4px; }
+    .feed-scroll::-webkit-scrollbar-track { background: transparent; }
+    .feed-scroll::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+    .leaderboard-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #1e1e1e; }
+    .rank { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 700; }
+    .rank-1 { background: #ffd700; color: #000; }
+    .rank-2 { background: #c0c0c0; color: #000; }
+    .rank-3 { background: #cd7f32; color: #fff; }
+    .rank-other { background: #2a2a2a; color: #aaa; }
+    .ws-status { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .ws-connected { background: #4ade80; }
+    .ws-disconnected { background: #ef4444; }
+    .ws-connecting { background: #fbbf24; animation: pulse 1s infinite; }
+    hr { border-color: #2a2a2a; }
+    .btn-tiktok { background: linear-gradient(135deg, #fe2c55, #ff0050); border: none; font-weight: 600; color: #fff; }
+    .duration-timer { font-family: 'Courier New', monospace; }
+  </style>
+</head>
+<body>
+  <nav class="navbar navbar-dark sticky-top px-3">
+    <a class="navbar-brand brand" href="/dashboard"><i class="bi bi-arrow-left me-2"></i>TikTok Live Tracker</a>
+    <div class="d-flex align-items-center gap-2">
+      <span class="ws-status ws-connecting" id="wsStatus" title="Đang kết nối..."></span>
+      <span id="wsLabel" class="small text-muted">Đang kết nối...</span>
+    </div>
+  </nav>
+
+  <div class="container-fluid py-4 px-3 px-md-4">
+    <!-- Session header -->
+    <div class="d-flex align-items-center gap-3 mb-4">
+      <div>
+        <h4 class="mb-1 fw-bold" id="sessionTitle">@—</h4>
+        <div class="d-flex align-items-center gap-2">
+          <span id="sessionBadge" class="badge badge-active px-2 py-1">Đang live</span>
+          <span class="text-muted small"><i class="bi bi-clock me-1"></i><span id="duration" class="duration-timer">00:00:00</span></span>
+          <span class="text-muted small"><i class="bi bi-calendar3 me-1"></i><span id="startedAt">—</span></span>
+        </div>
+      </div>
+      <button id="stopBtn" class="btn btn-sm btn-outline-danger ms-auto d-none" onclick="stopSession()">
+        <i class="bi bi-stop-fill me-1"></i>Dừng
+      </button>
+    </div>
+
+    <!-- Stats row -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-md-3 col-lg-2">
+        <div class="stat-chip text-center">
+          <div class="stat-value text-danger" id="statGifts">0</div>
+          <div class="stat-label"><i class="bi bi-gift me-1"></i>Quà tặng</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <div class="stat-chip text-center">
+          <div class="stat-value text-warning" id="statDiamonds">0</div>
+          <div class="stat-label"><i class="bi bi-gem me-1"></i>Kim cương</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <div class="stat-chip text-center">
+          <div class="stat-value text-info" id="statComments">0</div>
+          <div class="stat-label"><i class="bi bi-chat me-1"></i>Bình luận</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <div class="stat-chip text-center">
+          <div class="stat-value text-primary" id="statLikes">0</div>
+          <div class="stat-label"><i class="bi bi-heart me-1"></i>Tim</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3 col-lg-2">
+        <div class="stat-chip text-center">
+          <div class="stat-value" id="statViewers">0</div>
+          <div class="stat-label"><i class="bi bi-eye me-1"></i>Max viewers</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <!-- Gift feed -->
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100">
+          <div class="card-header px-3 py-2 d-flex align-items-center gap-2">
+            <i class="bi bi-gift-fill text-danger"></i>
+            <strong class="small">Quà tặng</strong>
+            <span class="badge bg-danger ms-auto" id="giftCount">0</span>
+          </div>
+          <div class="feed-scroll" id="giftFeed">
+            <div class="text-center py-5 text-muted small" id="noGifts">
+              <i class="bi bi-gift" style="font-size: 1.5rem; opacity: .3;"></i>
+              <p class="mt-2">Chưa có quà tặng nào</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Comment feed -->
+      <div class="col-md-6 col-lg-4">
+        <div class="card h-100">
+          <div class="card-header px-3 py-2 d-flex align-items-center gap-2">
+            <i class="bi bi-chat-fill text-info"></i>
+            <strong class="small">Bình luận</strong>
+            <span class="badge bg-info ms-auto" id="commentCount">0</span>
+          </div>
+          <div class="feed-scroll" id="commentFeed">
+            <div class="text-center py-5 text-muted small" id="noComments">
+              <i class="bi bi-chat" style="font-size: 1.5rem; opacity: .3;"></i>
+              <p class="mt-2">Chưa có bình luận nào</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Leaderboard -->
+      <div class="col-md-12 col-lg-4">
+        <div class="card h-100">
+          <div class="card-header px-3 py-2 d-flex align-items-center gap-2">
+            <i class="bi bi-trophy-fill text-warning"></i>
+            <strong class="small">Top Gifters</strong>
+            <button class="btn btn-sm btn-outline-secondary ms-auto" onclick="refreshStats()" style="padding: 1px 8px; font-size: .75rem;">
+              <i class="bi bi-arrow-clockwise"></i>
+            </button>
+          </div>
+          <div class="card-body p-3">
+            <div id="leaderboard">
+              <div class="text-center py-4 text-muted small">
+                <i class="bi bi-trophy" style="font-size: 1.5rem; opacity: .3;"></i>
+                <p class="mt-2">Chưa có dữ liệu</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    const token = localStorage.getItem('token');
+    if (!token) window.location.href = '/';
+
+    const sessionId = parseInt(window.location.pathname.split('/').pop());
+    const headers = { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+    let stats = { total_gifts: 0, total_diamonds: 0, total_comments: 0, total_likes: 0, max_viewers: 0 };
+    let giftCount = 0, commentCount = 0;
+    let session = null;
+    let ws = null;
+    let startTime = null;
+    let timerInterval = null;
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, { headers, ...opts });
+      if (res.status === 401) { window.location.href = '/'; return null; }
+      return res;
+    }
+
+    function fmtDate(iso) {
+      return new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    function fmtDuration(seconds) {
+      const h = Math.floor(seconds / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      const s = Math.floor(seconds % 60);
+      return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+
+    function startTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (!startTime) return;
+        const elapsed = (Date.now() - startTime) / 1000;
+        document.getElementById('duration').textContent = fmtDuration(elapsed);
+      }, 1000);
+    }
+
+    async function loadSession() {
+      const res = await api(`/api/sessions/${sessionId}`);
+      if (!res || !res.ok) { window.location.href = '/dashboard'; return; }
+      session = await res.json();
+
+      document.getElementById('sessionTitle').textContent = `@${session.tiktok_username}`;
+      document.getElementById('startedAt').textContent = fmtDate(session.started_at);
+      startTime = new Date(session.started_at).getTime();
+      startTimer();
+
+      const badge = document.getElementById('sessionBadge');
+      const stopBtn = document.getElementById('stopBtn');
+      if (session.status === 'active') {
+        badge.className = 'badge badge-active px-2 py-1';
+        badge.textContent = 'Đang live';
+        stopBtn.classList.remove('d-none');
+        connectWebSocket();
+      } else if (session.status === 'ended') {
+        badge.className = 'badge badge-ended px-2 py-1';
+        badge.textContent = 'Đã kết thúc';
+        if (session.ended_at) startTime = new Date(session.started_at).getTime();
+      } else {
+        badge.className = 'badge badge-error px-2 py-1';
+        badge.textContent = 'Lỗi';
+      }
+
+      await refreshStats();
+      await loadHistory();
+    }
+
+    async function refreshStats() {
+      const res = await api(`/api/sessions/${sessionId}/stats`);
+      if (!res || !res.ok) return;
+      stats = await res.json();
+      document.getElementById('statGifts').textContent = stats.total_gifts.toLocaleString();
+      document.getElementById('statDiamonds').textContent = stats.total_diamonds.toLocaleString();
+      document.getElementById('statComments').textContent = stats.total_comments.toLocaleString();
+      document.getElementById('statLikes').textContent = stats.total_likes.toLocaleString();
+      document.getElementById('statViewers').textContent = stats.max_viewers.toLocaleString();
+      renderLeaderboard(stats.top_gifters);
+    }
+
+    async function loadHistory() {
+      const [giftsRes, commentsRes] = await Promise.all([
+        api(`/api/sessions/${sessionId}/gifts?limit=50`),
+        api(`/api/sessions/${sessionId}/comments?limit=50`),
+      ]);
+      if (giftsRes && giftsRes.ok) {
+        const gifts = await giftsRes.json();
+        gifts.reverse().forEach(g => addGiftToFeed(g, false));
+      }
+      if (commentsRes && commentsRes.ok) {
+        const comments = await commentsRes.json();
+        comments.reverse().forEach(c => addCommentToFeed(c, false));
+      }
+    }
+
+    function connectWebSocket() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      const url = `${proto}://${location.host}/ws/${sessionId}?token=${token}`;
+      ws = new WebSocket(url);
+      setWsStatus('connecting');
+
+      ws.onopen = () => setWsStatus('connected');
+      ws.onclose = () => {
+        setWsStatus('disconnected');
+        // Retry after 5s if session still active
+        if (session && session.status === 'active') setTimeout(connectWebSocket, 5000);
+      };
+      ws.onerror = () => setWsStatus('disconnected');
+      ws.onmessage = (e) => handleEvent(JSON.parse(e.data));
+    }
+
+    function setWsStatus(state) {
+      const dot = document.getElementById('wsStatus');
+      const label = document.getElementById('wsLabel');
+      dot.className = `ws-status ws-${state}`;
+      label.textContent = { connected: 'Đã kết nối', disconnected: 'Mất kết nối', connecting: 'Đang kết nối...' }[state];
+    }
+
+    function handleEvent(data) {
+      switch (data.type) {
+        case 'gift':
+          addGiftToFeed(data, true);
+          stats.total_gifts++;
+          stats.total_diamonds += data.diamond_value;
+          document.getElementById('statGifts').textContent = stats.total_gifts.toLocaleString();
+          document.getElementById('statDiamonds').textContent = stats.total_diamonds.toLocaleString();
+          break;
+        case 'comment':
+          addCommentToFeed(data, true);
+          stats.total_comments++;
+          document.getElementById('statComments').textContent = stats.total_comments.toLocaleString();
+          break;
+        case 'like':
+          stats.total_likes += data.count;
+          document.getElementById('statLikes').textContent = stats.total_likes.toLocaleString();
+          break;
+        case 'viewers':
+          if (data.count > stats.max_viewers) {
+            stats.max_viewers = data.count;
+            document.getElementById('statViewers').textContent = stats.max_viewers.toLocaleString();
+          }
+          break;
+        case 'disconnected':
+        case 'ended':
+          session.status = 'ended';
+          document.getElementById('sessionBadge').className = 'badge badge-ended px-2 py-1';
+          document.getElementById('sessionBadge').textContent = 'Đã kết thúc';
+          document.getElementById('stopBtn').classList.add('d-none');
+          break;
+        case 'error':
+          session.status = 'error';
+          document.getElementById('sessionBadge').className = 'badge badge-error px-2 py-1';
+          document.getElementById('sessionBadge').textContent = 'Lỗi: ' + (data.message || '');
+          break;
+      }
+    }
+
+    function addGiftToFeed(gift, prepend = true) {
+      const feed = document.getElementById('giftFeed');
+      document.getElementById('noGifts').classList.add('d-none');
+      giftCount++;
+      document.getElementById('giftCount').textContent = giftCount;
+
+      const el = document.createElement('div');
+      el.className = 'feed-item gift-item';
+      el.innerHTML = `
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-gift-fill text-danger"></i>
+          <div class="flex-grow-1 overflow-hidden">
+            <span class="fw-semibold text-danger">${esc(gift.sender_name)}</span>
+            <span class="text-muted"> tặng </span>
+            <span class="fw-semibold">${esc(gift.gift_name)}</span>
+            ${gift.gift_count > 1 ? `<span class="badge bg-danger ms-1">x${gift.gift_count}</span>` : ''}
+          </div>
+          <div class="text-warning small fw-bold">
+            <i class="bi bi-gem me-1"></i>${(gift.diamond_value || 0).toLocaleString()}
+          </div>
+        </div>`;
+      if (prepend && feed.firstChild) {
+        feed.insertBefore(el, feed.firstChild);
+      } else {
+        feed.appendChild(el);
+      }
+      if (prepend) scrollTop(feed);
+    }
+
+    function addCommentToFeed(comment, prepend = true) {
+      const feed = document.getElementById('commentFeed');
+      document.getElementById('noComments').classList.add('d-none');
+      commentCount++;
+      document.getElementById('commentCount').textContent = commentCount;
+
+      const el = document.createElement('div');
+      el.className = 'feed-item comment-item';
+      el.innerHTML = `
+        <div class="d-flex gap-2">
+          <i class="bi bi-chat-fill text-info mt-1 flex-shrink-0" style="font-size: .75rem;"></i>
+          <div class="overflow-hidden">
+            <span class="fw-semibold text-info small">${esc(comment.sender_name)}: </span>
+            <span class="text-light small">${esc(comment.text)}</span>
+          </div>
+        </div>`;
+      if (prepend && feed.firstChild) {
+        feed.insertBefore(el, feed.firstChild);
+      } else {
+        feed.appendChild(el);
+      }
+      if (prepend) scrollTop(feed);
+    }
+
+    function renderLeaderboard(topGifters) {
+      const el = document.getElementById('leaderboard');
+      if (!topGifters || !topGifters.length) return;
+      const rankClasses = ['rank-1', 'rank-2', 'rank-3'];
+      el.innerHTML = topGifters.map((g, i) => `
+        <div class="leaderboard-row">
+          <div class="rank ${rankClasses[i] || 'rank-other'}">${i + 1}</div>
+          <div class="flex-grow-1 overflow-hidden">
+            <div class="fw-semibold text-truncate">${esc(g.sender_name)}</div>
+            <div class="text-muted" style="font-size: .75rem;">${g.gift_count.toLocaleString()} quà</div>
+          </div>
+          <div class="text-warning fw-bold small">
+            <i class="bi bi-gem me-1"></i>${g.total_diamonds.toLocaleString()}
+          </div>
+        </div>`).join('');
+    }
+
+    function scrollTop(el) {
+      el.scrollTop = 0;
+    }
+
+    function esc(str) {
+      const d = document.createElement('div');
+      d.textContent = str || '';
+      return d.innerHTML;
+    }
+
+    async function stopSession() {
+      if (!confirm('Dừng theo dõi phiên live này?')) return;
+      await api(`/api/sessions/${sessionId}`, { method: 'DELETE' });
+      if (ws) ws.close();
+      session.status = 'ended';
+      document.getElementById('sessionBadge').className = 'badge badge-ended px-2 py-1';
+      document.getElementById('sessionBadge').textContent = 'Đã kết thúc';
+      document.getElementById('stopBtn').classList.add('d-none');
+      setWsStatus('disconnected');
+    }
+
+    loadSession();
+    // Refresh stats every 60s
+    setInterval(refreshStats, 60000);
+  </script>
+</body>
+</html>
